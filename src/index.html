@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tarot</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="app">
+
+    <!-- 1. Topic -->
+    <section class="screen active" id="screen-topic">
+      <p class="eyebrow">Tarot</p>
+      <h1>What are you asking about?</h1>
+      <div class="choices four">
+        <button class="choice" data-topic="love">Love</button>
+        <button class="choice" data-topic="career">Career</button>
+        <button class="choice" data-topic="self">Self</button>
+        <button class="choice" data-topic="other">Other</button>
+      </div>
+    </section>
+
+    <!-- 2. Count + pick -->
+    <section class="screen" id="screen-count">
+      <button class="back" id="back-to-topic" aria-label="Back">← Back</button>
+      <p class="eyebrow" id="topic-label"></p>
+      <h1>How many cards?</h1>
+      <div class="choices three" id="count-choices">
+        <button class="choice" data-count="1"><span class="big">1</span><span class="sub">a single answer</span></button>
+        <button class="choice" data-count="2"><span class="big">2</span><span class="sub">you &amp; the path</span></button>
+        <button class="choice" data-count="3"><span class="big">3</span><span class="sub">past · present · future</span></button>
+      </div>
+      <button class="primary" id="pick-btn" disabled>Pick</button>
+    </section>
+
+    <!-- 3. Reveal -->
+    <section class="screen" id="screen-reveal">
+      <div class="spread" id="spread"></div>
+      <div class="info" id="info">
+        <p class="hint" id="hint">Tap a card to read its meaning</p>
+        <div class="detail" id="detail" hidden>
+          <h2 id="detail-name"></h2>
+          <p class="keywords" id="detail-keywords"></p>
+          <p id="detail-desc"></p>
+          <p class="topic-line" id="detail-topic"></p>
+        </div>
+      </div>
+      <button class="ghost" id="again-btn">New reading</button>
+    </section>
+
+  </main>
+  <script src="cards.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
