@@ -1,28 +1,30 @@
 extends Control
-## Tarot: pick a topic, choose 1-3 cards, press Pick, then tap a card to read it.
-## The whole UI is built in code, so the project is just a few text files.
+## Tarot: pick a topic, choose 1-3 cards, press pick, then click a card to read it.
+## The UI is built in code. Art lives in window.png, divider.png and cards/*.png.
 
 const CardsData = preload("res://cards_data.gd")
-const ArtData = preload("res://art_data.gd")
 
-const CREAM := Color("ece6d8")
-const INK := Color("17120f")
-const BG := Color("050505")
-const SURFACE := Color("101010")
-const LINE := Color("2a2a2a")
-const MUTED := Color("8c877c")
-const NUM_INK := Color("4a443a")
+const INK := Color("4a2f33")
+const ROSE := Color("dc9aa8")
+const PINK := Color("f4d8dc")
+const CARDP := Color("ecc9cf")
+const CREAM := Color("f8eddd")
 
-const TOPIC_TITLES := {"love": "Love", "career": "Career", "self": "Self", "other": "Open question"}
-const POSITIONS := {1: [""], 2: ["You", "The path"], 3: ["Past", "Present", "Future"]}
+const TOPIC_TITLES := {"love": "LOVE", "career": "CAREER", "self": "SELF", "other": "ANYTHING ELSE"}
+const POSITIONS := {1: [""], 2: ["YOU", "THE PATH"], 3: ["PAST", "PRESENT", "FUTURE"]}
+const CARD_W := 176.0
+const CARD_H := 264.0
+const S := 1.76 # card pixels per card art unit (card art is 100 x 150 units)
 
 var topic := ""
 var count := 0
 var reading_id := 0
 var selected_card: Control = null
 
-var font: Font
-var art_textures: Array[Texture2D] = []
+var title_font: Font
+var bold_font: Font
+var thin_font: Font
+var name_font: Font
 var back_texture: Texture2D
 
 var screens := {}
@@ -33,30 +35,31 @@ var spread: HBoxContainer
 var hint_label: Label
 var detail_box: VBoxContainer
 var detail_name: Label
-var detail_kw: Label
-var detail_desc: Label
-var detail_topic: Label
+var detail_text: Label
 
 
 func _ready() -> void:
-	RenderingServer.set_default_clear_color(BG)
-	var win := get_window()
-	win.title = "Tarot"
-	win.min_size = Vector2i(700, 620)
+	RenderingServer.set_default_clear_color(PINK)
+	get_window().title = "Tarot"
 
-	var sys := SystemFont.new()
-	sys.font_names = PackedStringArray(["Inter", "Segoe UI", "Helvetica Neue", "Arial"])
-	font = sys
-	var th := Theme.new()
-	th.default_font = font
-	th.default_font_size = 16
-	theme = th
-
-	for b64 in ArtData.ART:
-		art_textures.append(_texture_from_b64(b64))
-	back_texture = _texture_from_b64(ArtData.ART_BACK)
+	title_font = load("res://fonts/UnifrakturCook.ttf")
+	bold_font = _system_font(700)
+	thin_font = _system_font(400)
+	var fv := FontVariation.new()
+	fv.base_font = thin_font
+	fv.spacing_glyph = 1
+	name_font = fv
+	back_texture = load("res://cards/card_back.png")
 
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := TextureRect.new()
+	frame.texture = load("res://window.png")
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(frame)
+
 	_build_topic_screen()
 	_build_count_screen()
 	_build_reveal_screen()
@@ -65,25 +68,24 @@ func _ready() -> void:
 
 # ---------- helpers ----------
 
-func _texture_from_b64(b64: String) -> Texture2D:
-	var img := Image.new()
-	var err := img.load_png_from_buffer(Marshalls.base64_to_raw(b64))
-	if err != OK:
-		push_error("Could not decode card art")
-		return null
-	return ImageTexture.create_from_image(img)
+func _system_font(weight: int) -> Font:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Times New Roman", "Times", "Liberation Serif", "Georgia", "serif"])
+	f.font_weight = weight
+	return f
 
 
-func _label(text: String, size: int, color: Color, wrap := false) -> Label:
+func _label(text: String, size: int, font: Font, wrap := false, color := INK) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 560
+		l.custom_minimum_size.x = 600
 	return l
 
 
@@ -96,51 +98,35 @@ func _box(bg: Color, border: Color, border_w: int, radius: int) -> StyleBoxFlat:
 	return s
 
 
-func _style_button(b: Button, normal: StyleBox, hover: StyleBox, pressed: StyleBox, disabled: StyleBox) -> void:
+func _style_button(b: Button, normal: StyleBox, hover: StyleBox, pressed: StyleBox) -> void:
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("hover_pressed", pressed)
-	b.add_theme_stylebox_override("disabled", disabled)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", bold_font)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, INK)
 
 
-func _choice_button(text: String) -> Button:
+func _choice_button(text: String, size: Vector2, font_size: int) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(300, 90)
-	b.add_theme_font_size_override("font_size", 20)
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, CREAM)
-	_style_button(b, _box(SURFACE, LINE, 1, 14), _box(SURFACE, CREAM, 1, 14), _box(Color("1a1a1a"), CREAM, 1, 14), _box(SURFACE, LINE, 1, 14))
+	b.custom_minimum_size = size
+	b.add_theme_font_size_override("font_size", font_size)
+	_style_button(b, _box(CREAM, INK, 2, 9), _box(CARDP, INK, 2, 9), _box(CARDP, INK, 3, 9))
 	return b
 
 
-func _primary_button(text: String) -> Button:
+func _pill_button(text: String, size: Vector2, font_size: int, fill: Color) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(180, 50)
-	b.add_theme_font_size_override("font_size", 15)
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, BG)
-	b.add_theme_color_override("font_disabled_color", Color("6b675f"))
-	_style_button(b, _box(CREAM, CREAM, 0, 25), _box(Color("ffffff"), CREAM, 0, 25), _box(CREAM, CREAM, 0, 25), _box(Color("2a2a28"), LINE, 0, 25))
-	return b
-
-
-func _ghost_button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(140, 38)
-	b.add_theme_font_size_override("font_size", 13)
-	b.add_theme_color_override("font_color", MUTED)
-	b.add_theme_color_override("font_hover_color", CREAM)
-	b.add_theme_color_override("font_pressed_color", CREAM)
-	var n := _box(Color(0, 0, 0, 0), LINE, 1, 19)
-	var h := _box(Color(0, 0, 0, 0), MUTED, 1, 19)
-	_style_button(b, n, h, h, n)
+	b.custom_minimum_size = size
+	b.add_theme_font_size_override("font_size", font_size)
+	var r := int(size.y / 2.0)
+	_style_button(b, _box(fill, INK, 2, r), _box(fill.lightened(0.25), INK, 2, r), _box(fill.darkened(0.08), INK, 2, r))
 	return b
 
 
@@ -154,7 +140,7 @@ func _screen_root(name: String) -> Control:
 	return root
 
 
-func _centered_column(root: Control, separation := 26) -> VBoxContainer:
+func _centered_column(root: Control, separation := 22) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
@@ -163,6 +149,16 @@ func _centered_column(root: Control, separation := 26) -> VBoxContainer:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(col)
 	return col
+
+
+func _divider() -> TextureRect:
+	var d := TextureRect.new()
+	d.texture = load("res://divider.png")
+	d.custom_minimum_size = Vector2(320, 30)
+	d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return d
 
 
 func _show_screen(name: String, animate := true) -> void:
@@ -178,15 +174,16 @@ func _show_screen(name: String, animate := true) -> void:
 
 func _build_topic_screen() -> void:
 	var col := _centered_column(_screen_root("topic"))
-	col.add_child(_label("T A R O T", 12, CREAM))
-	col.add_child(_label("What are you asking about?", 30, CREAM))
+	col.add_child(_label("Tarot", 64, title_font))
+	col.add_child(_label("What are you asking about?", 40, title_font))
+	col.add_child(_divider())
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 18)
 	col.add_child(grid)
 	for key in ["love", "career", "self", "other"]:
-		var b := _choice_button(String(key).capitalize())
+		var b := _choice_button(key, Vector2(220, 68), 30)
 		b.pressed.connect(_on_topic.bind(key))
 		grid.add_child(b)
 
@@ -194,10 +191,9 @@ func _build_topic_screen() -> void:
 func _on_topic(key: String) -> void:
 	topic = key
 	count = 0
-	topic_label.text = String(TOPIC_TITLES[key]).to_upper()
+	topic_label.text = TOPIC_TITLES[key]
 	for b in count_buttons:
 		b.button_pressed = false
-	pick_btn.disabled = true
 	_show_screen("count")
 
 
@@ -205,43 +201,42 @@ func _on_topic(key: String) -> void:
 
 func _build_count_screen() -> void:
 	var root := _screen_root("count")
-	var back := _ghost_button("←  Back")
-	back.custom_minimum_size = Vector2(100, 36)
-	back.position = Vector2(20, 20)
+	var back := Button.new()
+	back.text = "‹ back"
+	back.flat = true
+	back.position = Vector2(60, 56)
+	back.add_theme_font_override("font", bold_font)
+	back.add_theme_font_size_override("font_size", 20)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		back.add_theme_color_override(c, INK)
+	back.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	back.focus_mode = Control.FOCUS_NONE
+	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	back.pressed.connect(func(): _show_screen("topic"))
 	root.add_child(back)
 
 	var col := _centered_column(root)
-	topic_label = _label("", 12, CREAM)
+	topic_label = _label("", 16, bold_font)
 	col.add_child(topic_label)
-	col.add_child(_label("How many cards?", 30, CREAM))
+	col.add_child(_label("How many cards?", 46, title_font))
+	col.add_child(_divider())
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 22)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(row)
 
 	var group := ButtonGroup.new()
 	group.allow_unpress = true
-	var subs := {1: "a single answer", 2: "you & the path", 3: "past · present · future"}
 	for n in [1, 2, 3]:
-		var b := _choice_button("")
-		b.custom_minimum_size = Vector2(200, 116)
+		var b := _choice_button(str(n), Vector2(150, 104), 58)
 		b.toggle_mode = true
 		b.button_group = group
-		var inner := VBoxContainer.new()
-		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		inner.alignment = BoxContainer.ALIGNMENT_CENTER
-		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(_label(str(n), 38, CREAM))
-		inner.add_child(_label(subs[n], 12, MUTED))
-		b.add_child(inner)
 		b.pressed.connect(_on_count.bind(n))
 		row.add_child(b)
 		count_buttons.append(b)
 
-	pick_btn = _primary_button("P I C K")
-	pick_btn.disabled = true
+	pick_btn = _pill_button("pick", Vector2(170, 56), 28, ROSE)
 	pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pick_btn.pressed.connect(_on_pick)
 	col.add_child(pick_btn)
@@ -249,7 +244,6 @@ func _build_count_screen() -> void:
 
 func _on_count(n: int) -> void:
 	count = n
-	pick_btn.disabled = false
 
 
 func _on_pick() -> void:
@@ -267,42 +261,44 @@ func _build_reveal_screen() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 32)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_bottom", 20)
+		margin.add_theme_constant_override("margin_" + side, 70)
+	margin.add_theme_constant_override("margin_top", 58)
+	margin.add_theme_constant_override("margin_bottom", 50)
 	root.add_child(margin)
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 14)
 	margin.add_child(col)
 
 	spread = HBoxContainer.new()
 	spread.alignment = BoxContainer.ALIGNMENT_CENTER
-	spread.add_theme_constant_override("separation", 28)
+	spread.add_theme_constant_override("separation", 46)
 	spread.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(spread)
 
-	var info := CenterContainer.new()
-	info.custom_minimum_size.y = 150
-	col.add_child(info)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0, 158)
+	var ps := _box(CREAM, INK, 2, 9)
+	ps.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel", ps)
+	col.add_child(panel)
+	var inner := CenterContainer.new()
+	panel.add_child(inner)
 	var stack := VBoxContainer.new()
-	info.add_child(stack)
-
-	hint_label = _label("Tap a card to read its meaning", 13, MUTED)
+	stack.add_theme_constant_override("separation", 6)
+	inner.add_child(stack)
+	hint_label = _label("Click a card to read its meaning", 18, bold_font)
 	stack.add_child(hint_label)
-
 	detail_box = VBoxContainer.new()
-	detail_box.add_theme_constant_override("separation", 8)
+	detail_box.add_theme_constant_override("separation", 6)
 	detail_box.visible = false
 	stack.add_child(detail_box)
-	detail_name = _label("", 20, CREAM)
-	detail_kw = _label("", 11, CREAM)
-	detail_desc = _label("", 15, CREAM, true)
-	detail_topic = _label("", 14, MUTED, true)
-	for l in [detail_name, detail_kw, detail_desc, detail_topic]:
-		detail_box.add_child(l)
+	detail_name = _label("", 36, title_font)
+	detail_text = _label("", 19, bold_font, true)
+	detail_box.add_child(detail_name)
+	detail_box.add_child(detail_text)
 
-	var again := _ghost_button("New reading")
+	var again := _pill_button("new reading", Vector2(190, 44), 20, CREAM)
 	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	again.pressed.connect(func():
 		reading_id += 1
@@ -332,109 +328,72 @@ func _reveal(indexes: Array) -> void:
 
 func _make_slot(card_index: int, position_text: String) -> VBoxContainer:
 	var slot := VBoxContainer.new()
-	slot.add_theme_constant_override("separation", 12)
+	slot.add_theme_constant_override("separation", 10)
 	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	var data: Dictionary = CardsData.CARDS[card_index]
 	var card := Control.new()
-	card.custom_minimum_size = Vector2(176, 300)
+	card.custom_minimum_size = Vector2(CARD_W, CARD_H)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	card.set_meta("flipped", false)
 	card.set_meta("card_index", card_index)
 	card.resized.connect(func(): card.pivot_offset = card.size / 2.0)
 	slot.add_child(card)
 
-	# Back (face down)
-	var back := PanelContainer.new()
-	back.add_theme_stylebox_override("panel", _padded(_box(Color("0c0c0c"), CREAM, 1, 14), 6))
+	var ring := Panel.new()
+	ring.position = Vector2(-7, -7)
+	ring.size = Vector2(CARD_W + 14, CARD_H + 14)
+	ring.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0), ROSE, 5, 12))
+	ring.visible = false
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(ring)
+
+	var back := TextureRect.new()
+	back.texture = back_texture
+	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back.stretch_mode = TextureRect.STRETCH_SCALE
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var back_img := TextureRect.new()
-	back_img.texture = back_texture
-	back_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	back_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	back_img.stretch_mode = TextureRect.STRETCH_SCALE
-	back.add_child(back_img)
 	card.add_child(back)
 
-	# Front (face up)
-	var front := PanelContainer.new()
-	front.add_theme_stylebox_override("panel", _front_style(false, false))
-	front.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var front := Control.new()
 	front.visible = false
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	front.add_child(v)
-	v.add_child(_label(String(data["num"]), 12, NUM_INK))
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _padded(_box(INK, INK, 0, 0), 2))
-	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var art := TextureRect.new()
-	art.texture = art_textures[card_index]
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	art.custom_minimum_size = Vector2(160, 220)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
-	frame.add_child(art)
-	v.add_child(frame)
-	v.add_child(_label(String(data["name"]), 14, INK))
+	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	front.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var face := TextureRect.new()
+	face.texture = load("res://cards/card_%d.png" % card_index)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_SCALE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	front.add_child(face)
+	var num := _label(String(data["num"]), 13, thin_font)
+	num.position = Vector2(0, 3.0 * S)
+	num.size = Vector2(CARD_W, 12.0 * S)
+	front.add_child(num)
+	var nm := _label(String(data["name"]).to_upper(), 12 if String(data["name"]).length() > 14 else 14, name_font)
+	nm.position = Vector2(0, 126.0 * S)
+	nm.size = Vector2(CARD_W, 16.0 * S)
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	front.add_child(nm)
 	card.add_child(front)
 
 	card.set_meta("front", front)
 	card.set_meta("back", back)
-	_ignore_mouse(back)
-	_ignore_mouse(front)
+	card.set_meta("ring", ring)
 
 	card.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if card.get_meta("flipped"):
 				_select(card))
-	card.mouse_entered.connect(func(): _hover(card, true))
-	card.mouse_exited.connect(func(): _hover(card, false))
+	card.mouse_entered.connect(func():
+		if card.get_meta("flipped"):
+			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND)
 
-	var pos := _label(position_text, 11, MUTED)
-	pos.custom_minimum_size.y = 14
+	var pos := _label(position_text, 15, bold_font)
+	pos.custom_minimum_size.y = 20
 	slot.add_child(pos)
 	return slot
-
-
-func _padded(s: StyleBoxFlat, margin: int) -> StyleBoxFlat:
-	s.set_content_margin_all(margin)
-	return s
-
-
-func _front_style(hover: bool, selected: bool) -> StyleBoxFlat:
-	var border := CREAM
-	var width := 0
-	if selected:
-		border = Color("ffffff")
-		width = 2
-	elif hover:
-		border = MUTED
-		width = 2
-	var s := _box(CREAM, border, width, 14)
-	s.set_content_margin_all(8)
-	s.content_margin_top = 10
-	s.content_margin_bottom = 12
-	if selected:
-		s.shadow_color = Color(0.93, 0.9, 0.85, 0.28)
-		s.shadow_size = 16
-	return s
-
-
-func _ignore_mouse(n: Node) -> void:
-	if n is Control:
-		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for c in n.get_children():
-		_ignore_mouse(c)
-
-
-func _hover(card: Control, on: bool) -> void:
-	if not card.get_meta("flipped") or card == selected_card:
-		return
-	card.get_meta("front").add_theme_stylebox_override("panel", _front_style(on, false))
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if on else Control.CURSOR_ARROW
 
 
 func _flip(card: Control) -> void:
@@ -452,16 +411,14 @@ func _flip(card: Control) -> void:
 
 func _select(card: Control) -> void:
 	if is_instance_valid(selected_card):
-		selected_card.get_meta("front").add_theme_stylebox_override("panel", _front_style(false, false))
+		selected_card.get_meta("ring").visible = false
 	selected_card = card
-	card.get_meta("front").add_theme_stylebox_override("panel", _front_style(false, true))
+	card.get_meta("ring").visible = true
 
 	var data: Dictionary = CardsData.CARDS[int(card.get_meta("card_index"))]
 	hint_label.visible = false
 	detail_name.text = data["name"]
-	detail_kw.text = String(data["kw"]).to_upper()
-	detail_desc.text = data["desc"]
-	detail_topic.text = data[topic]
+	detail_text.text = data[topic]
 	detail_box.visible = true
 	detail_box.modulate.a = 0.0
 	create_tween().tween_property(detail_box, "modulate:a", 1.0, 0.3)
